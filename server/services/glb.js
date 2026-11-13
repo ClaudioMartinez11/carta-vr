@@ -1,5 +1,6 @@
 const sharp = require('sharp');
 const { Document, NodeIO } = require('@gltf-transform/core');
+const { getBounds } = require('@gltf-transform/functions');
 
 const SEGMENTS = 96;
 const FOOD_HEIGHT_RATIO = 0.2;
@@ -160,19 +161,28 @@ async function fitGlbToDiameter(glbBuffer, diameterCm, heightCm = null) {
 
   let minX = Infinity, minY = Infinity, minZ = Infinity;
   let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
-  for (const mesh of root.listMeshes()) {
-    for (const prim of mesh.listPrimitives()) {
-      const pos = prim.getAttribute('POSITION');
-      const [x0, y0, z0] = pos.getMin([]);
-      const [x1, y1, z1] = pos.getMax([]);
-      minX = Math.min(minX, x0); minY = Math.min(minY, y0); minZ = Math.min(minZ, z0);
-      maxX = Math.max(maxX, x1); maxY = Math.max(maxY, y1); maxZ = Math.max(maxZ, z1);
-    }
+  for (const scene of root.listScenes()) {
+    const bounds = getBounds(scene);
+    if (!bounds.min.every(Number.isFinite) || !bounds.max.every(Number.isFinite)) continue;
+    minX = Math.min(minX, bounds.min[0]);
+    minY = Math.min(minY, bounds.min[1]);
+    minZ = Math.min(minZ, bounds.min[2]);
+    maxX = Math.max(maxX, bounds.max[0]);
+    maxY = Math.max(maxY, bounds.max[1]);
+    maxZ = Math.max(maxZ, bounds.max[2]);
   }
 
-  const scale = heightCm
-    ? heightCm / 100 / (maxY - minY)
-    : diameterCm / 100 / Math.max(maxX - minX, maxZ - minZ);
+  if (![minX, minY, minZ, maxX, maxY, maxZ].every(Number.isFinite)) {
+    throw new Error('El modelo no tiene geometría con límites válidos');
+  }
+  const diameter = Math.max(maxX - minX, maxZ - minZ);
+  if (!(diameter > 0) || !(diameterCm > 0)) throw new Error('El diámetro del modelo y del plato debe ser mayor que cero');
+
+  let scale = diameterCm / 100 / diameter;
+  const height = maxY - minY;
+  if (heightCm > 0 && height > 0) {
+    scale = Math.min(scale, heightCm / 100 / height);
+  }
   const cx = (minX + maxX) / 2;
   const cz = (minZ + maxZ) / 2;
 

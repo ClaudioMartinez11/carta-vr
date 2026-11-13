@@ -111,7 +111,7 @@ async function attachPendingGlb(db, dishId, glb) {
   await fs.writeFile(texturePath, plate.png);
 
   const optimized = await optimizeGlb(glb);
-  const model = dish.is_pizza ? await fitGlbToDiameter(optimized, dish.plate_diameter_cm) : optimized;
+  const model = await fitGlbToDiameter(optimized, dish.plate_diameter_cm, dish.real_height_cm);
   const { glbPath, usdzPath } = await saveModels(model, dir);
   db.prepare(`
     UPDATE dishes

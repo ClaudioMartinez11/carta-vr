@@ -4,6 +4,7 @@ const sharp = require('sharp');
 const { cropToPlate, OUTPUT_SIZE } = require('../server/services/crop');
 const { buildDishGlb, fitGlbToDiameter } = require('../server/services/glb');
 const { NodeIO } = require('@gltf-transform/core');
+const { getBounds } = require('@gltf-transform/functions');
 const { realHeightCm, createDraftDish } = require('../server/pipeline');
 const { openDatabase } = require('../server/db');
 
@@ -83,6 +84,28 @@ test('fitGlbToDiameter escala el modelo al diámetro en metros y apoya la base e
 
   assert.ok(Math.abs((max[0] - min[0]) * s - 0.26) < 1e-6, 'diámetro final 0.26 m');
   assert.ok(Math.abs(ty + s * minY) < 1e-6, 'base apoyada en y=0');
+});
+
+test('fitGlbToDiameter considera transformaciones de nodos y limita diámetro y altura', async () => {
+  const texturePng = await sharp({
+    create: { width: 16, height: 16, channels: 3, background: '#c9a46a' },
+  }).png().toBuffer();
+  const original = await buildDishGlb({ texturePng, diameterCm: 40 });
+  const sourceDoc = await new NodeIO().readBinary(new Uint8Array(original));
+  sourceDoc.getRoot().listNodes().find((node) => node.getName() === 'dish')
+    .setScale([1, 8, 1])
+    .setTranslation([0.2, 1, -0.3]);
+  const transformed = Buffer.from(await new NodeIO().writeBinary(sourceDoc));
+
+  const fitted = await fitGlbToDiameter(transformed, 26, 2);
+  const doc = await new NodeIO().readBinary(new Uint8Array(fitted));
+  const bounds = getBounds(doc.getRoot().listScenes()[0]);
+  const diameter = Math.max(bounds.max[0] - bounds.min[0], bounds.max[2] - bounds.min[2]);
+  const height = bounds.max[1] - bounds.min[1];
+
+  assert.ok(diameter <= 0.26 + 1e-6, `diámetro ${diameter} m no excede 0.26 m`);
+  assert.ok(Math.abs(height - 0.02) < 1e-6, `altura ${height} m debe ajustarse a 0.02 m`);
+  assert.ok(Math.abs(bounds.min[1]) < 1e-6, 'base apoyada en y=0');
 });
 
 test('optimizeGlb reduce las caras por debajo del límite y conserva la textura', async () => {
