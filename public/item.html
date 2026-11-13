@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#15100c">
   <title>Plato</title>
   <link rel="stylesheet" href="/css/styles.css">
-  <script type="module" src="https://unpkg.com/@google/model-viewer/dist/model-viewer.min.js"></script>
+  <script type="module" src="https://unpkg.com/@google/model-viewer@4.1.0/dist/model-viewer.min.js"></script>
 </head>
 <body class="item">
   <div class="announce">Girá el plato con el dedo y apoyalo en tu mesa con realidad aumentada</div>
@@ -22,12 +22,12 @@
     <div class="stage">
       <model-viewer id="viewer" camera-controls camera-orbit="0deg 70deg auto" environment-image="neutral"
         exposure="1.15" tone-mapping="neutral" shadow-intensity="1" shadow-softness="0.8"
-        ar ar-modes="scene-viewer webxr quick-look" ar-scale="auto" ar-placement="floor" xr-environment
+        ar ar-modes="scene-viewer webxr quick-look" ar-scale="fixed" ar-placement="floor" xr-environment
         touch-action="pan-y" hidden></model-viewer>
       <span id="viewer-tip" class="hero-tip" hidden>Girá con el dedo · pellizcá para acercar</span>
     </div>
     <button id="ar-button" class="ar-button" hidden>Visualizar mi plato en la mesa</button>
-    <p id="ar-hint" class="note" hidden>Apuntá la cámara a la mesa y movela despacio. Cuando veas el círculo sobre la mesa, tocá la pantalla para apoyar el plato. Después caminá alrededor para verlo desde todos los lados. Para que se detecte bien la mesa, usá una superficie con textura (madera, mantel con dibujos) y buena luz: sobre una mesa blanca el plato puede verse más chico: en ese caso pellizcá con dos dedos para agrandarlo o achicarlo hasta que quede del tamaño real.</p>
+    <p id="ar-hint" class="note" hidden>Apuntá la cámara a la mesa y movela despacio. Cuando veas el círculo sobre la mesa, tocá la pantalla para apoyar el plato. Después caminá alrededor para verlo desde todos los lados. Para que se detecte bien la mesa, usá una superficie con textura (madera, mantel con dibujos) y buena luz.</p>
     <article id="info" hidden>
       <h1 id="dish-name"></h1>
       <div id="dish-rating" class="rating-line"></div>
