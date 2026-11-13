@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Administración de carta</title>
+  <link rel="stylesheet" href="/css/styles.css">
+</head>
+<body class="admin">
+  <main>
+    <h1>Administración</h1>
+    <p class="note"><a href="/menu/demo">Ver la carta</a></p>
+
+    <section id="login">
+      <label>Contraseña <input id="password" type="password"></label>
+      <button id="login-btn" type="button">Entrar</button>
+      <p id="login-status" class="status"></p>
+    </section>
+
+    <section id="panel" hidden>
+      <h2>QR de la carta</h2>
+      <p class="note">Escanealo con el celular para abrir la carta.</p>
+      <img id="qr-image" alt="QR de la carta" hidden>
+      <p><a id="qr-download" download="qr-carta.png" hidden>Descargar QR</a></p>
+      <p id="qr-status" class="status"></p>
+
+      <h2>En la carta</h2>
+      <p class="note">Platos publicados. Eliminarlos los quita de la carta y borra su modelo.</p>
+      <ul id="published-list" class="dish-list"></ul>
+      <p id="published-status" class="status"></p>
+
+      <h2>Pendientes de convertir</h2>
+      <p class="note">Platos cargados por los restaurantes. Generá el 3D cuando quieras y publicalo para que aparezca en la carta.</p>
+      <ul id="pending-list" class="pending-list"></ul>
+      <p id="pending-status" class="status"></p>
+
+      <h2>Reemplazos de platos publicados</h2>
+      <p class="note">Los restaurantes quieren cambiar la foto de un plato ya publicado. La carta sigue mostrando el anterior hasta que publiques el nuevo.</p>
+      <ul id="replacement-list" class="pending-list"></ul>
+      <p id="replacement-status" class="status"></p>
+
+      <h2>Nuevo plato</h2>
+      <form id="dish-form">
+        <input name="name" placeholder="Nombre del plato" required>
+        <div class="category-field">
+          <span class="field-label">Categoría</span>
+          <div id="category-picker"></div>
+        </div>
+        <input name="price" type="number" step="0.01" placeholder="Precio">
+        <label class="field-label"><input name="pizza" type="checkbox" value="1"> Es pizza (tamaño real, 36 cm)</label>
+        <div class="volume-field">
+          <input name="volume" type="number" step="any" min="1" placeholder="Contenido (solo bebidas)">
+          <select name="unit" aria-label="Unidad"><option value="ml">ml</option><option value="L">L</option></select>
+          <select name="container" aria-label="Recipiente"><option value="botella">Botella</option><option value="vaso">Vaso</option><option value="copa">Copa</option></select>
+        </div>
+        <input name="description" placeholder="Descripción">
+        <label>Foto cenital del plato <input name="photo" type="file" accept="image/*" required></label>
+
+        <div class="preview" data-crop="preview" hidden>
+          <img data-crop="image" alt="Vista previa">
+          <div class="guide" data-crop="guide"></div>
+        </div>
+        <fieldset data-crop="fields" hidden>
+          <legend>Ajustar círculo del plato</legend>
+          <label>Centro X <input name="cx" type="range" min="0" max="100" value="50"></label>
+          <label>Centro Y <input name="cy" type="range" min="0" max="100" value="50"></label>
+          <label>Radio <input name="r" type="range" min="5" max="50" value="45"></label>
+        </fieldset>
+
+        <button type="submit">Guardar como pendiente</button>
+      </form>
+      <p id="dish-status" class="status"></p>
+    </section>
+    <p class="note"><a href="/legal.html">Términos, privacidad y cookies</a></p>
+  </main>
+  <script src="/js/common.js"></script>
+  <script src="/js/crop.js"></script>
+  <script src="/js/admin.js" defer></script>
+</body>
+</html>

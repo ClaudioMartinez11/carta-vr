@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Paneles · Donuts Bar</title>
+  <link rel="stylesheet" href="/css/styles.css">
+  <style>
+    .paneles main { max-width: 560px; padding-top: 3rem; }
+    .paneles .logo-slot { margin-bottom: 1.5rem; }
+    .paneles h1 { font-size: 1.6rem; margin: 0 0 2rem; color: var(--accent-strong); }
+    .paneles .card {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 1.5rem 1.25rem;
+      margin-bottom: 1.25rem;
+      text-align: center;
+    }
+    .paneles .card h2 { margin: 0 0 .35rem; font-size: 1.25rem; color: var(--ink); }
+    .paneles .card .note { margin: 0 0 1.1rem; }
+    .paneles .card .btn { display: inline-block; min-width: 200px; text-align: center; text-decoration: none; }
+    .paneles .card + .card { margin-top: 0; }
+  </style>
+</head>
+<body class="admin paneles">
+  <main>
+    <div id="logo-slot" class="logo-slot"></div>
+    <h1>Paneles</h1>
+
+    <section class="card">
+      <h2>Administración</h2>
+      <p class="note">Cargar platos, generar el 3D, publicar y quitar platos de la carta.</p>
+      <a class="btn" href="/admin">Iniciar sesión</a>
+    </section>
+
+    <section class="card">
+      <h2>Panel de restaurante</h2>
+      <p class="note">Cargar fotos de platos y pedir reemplazos.</p>
+      <a class="btn" href="/restaurant/demo">Iniciar sesión</a>
+    </section>
+  </main>
+  <script src="/js/common.js"></script>
+  <script>
+    document.getElementById('logo-slot').replaceChildren(CartaUI.logo('Donuts Bar', '/menu/demo'));
+  </script>
+</body>
+</html>

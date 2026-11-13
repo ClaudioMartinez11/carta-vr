@@ -1,0 +1,10 @@
+node_modules/
+data/
+.env
+worker/TripoSR/
+worker/models/sam_vit_b_01ec64.pth
+
+worker/out/
+__pycache__/
+*.pyc
+server.log

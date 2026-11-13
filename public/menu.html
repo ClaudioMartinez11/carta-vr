@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#15100c">
+  <title>Carta</title>
+  <link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+  <div class="announce">Mirá tu plato en 3D y apoyalo en tu mesa con realidad aumentada antes de pedir</div>
+
+  <header class="site-header">
+    <div class="site-header-inner">
+      <div class="search">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg>
+        <input id="search" type="search" placeholder="¿Qué te gustaría pedir?" aria-label="Buscar platos" autocomplete="off">
+        <ul id="suggestions" class="suggestions" role="listbox" hidden></ul>
+      </div>
+      <div id="logo-slot" class="logo-slot"></div>
+      <a class="header-pill" href="#carta">Ver la carta</a>
+    </div>
+    <nav id="categories" class="category-nav" aria-label="Categorías"></nav>
+  </header>
+
+  <section id="hero" class="hero" aria-roledescription="carrusel">
+    <button id="hero-prev" class="hero-arrow prev" type="button" aria-label="Anterior">‹</button>
+    <button id="hero-next" class="hero-arrow next" type="button" aria-label="Siguiente">›</button>
+
+    <article class="slide active">
+      <div class="slide-copy">
+        <p class="eyebrow">Café &amp; Bar · Carta 3D</p>
+        <h1>Mirá tu café y tu postre<br>antes de pedirlos</h1>
+        <p class="slide-text">Cada plato de nuestra carta se puede girar en 3D. Elegí con los ojos, pedí con confianza.</p>
+        <a class="btn" href="#carta">Explorar la carta</a>
+      </div>
+      <div class="slide-photo"><img src="/img/hero-cafe.jpg" alt="Cuatro tazas de café con arte latte sobre una mesa de madera"></div>
+    </article>
+
+    <article class="slide">
+      <div class="slide-copy">
+        <p class="eyebrow">Realidad aumentada</p>
+        <h1>Apoyá el plato<br>en tu propia mesa</h1>
+        <p class="slide-text">Con la cámara de tu celular, mirá el tamaño real de cada porción sobre tu mesa. Sin sorpresas.</p>
+        <a class="btn" href="#carta">Ver los platos en 3D</a>
+      </div>
+      <div class="slide-photo"><img src="/img/hero-mesa.jpg" alt="Dos tazas de café y una porción de torta sobre una mesa de mármol"></div>
+    </article>
+
+    <div id="hero-dots" class="dots"></div>
+  </section>
+
+  <main id="carta">
+    <p id="status" class="status">Cargando carta…</p>
+    <div id="dishes"></div>
+  </main>
+  <footer class="footer">
+    <p>Los modelos 3D son una reconstrucción generada por IA a partir de una foto.</p>
+    <p><a href="/legal.html">Términos, privacidad y cookies</a></p>
+  </footer>
+  <script src="/js/common.js" defer></script>
+  <script src="/js/menu.js" defer></script>
+</body>
+</html>
