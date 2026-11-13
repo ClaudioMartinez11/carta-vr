@@ -111,18 +111,8 @@ function pendingRow(dish) {
   const state = dish.pending_status ? PENDING_LABEL[dish.pending_status] : 'Sin convertir';
   li.append(`${dish.name} (${dish.restaurant_slug}) · ${kind} · ${state} `);
 
-  if (dish.pending_status === 'processing') {
-    li.append(button('Generando…', null, { disabled: true }));
-  } else if (dish.pending_status === 'ready') {
+  if (dish.pending_status === 'ready') {
     li.append(button('Publicar', () => runAction(`/dishes/${dish.id}/publish`, `${dish.name} publicado`)));
-  } else {
-    const label = dish.pending_status === 'failed' ? 'Reintentar 3D' : 'Generar 3D';
-    li.append(button(label, () => runAction(`/dishes/${dish.id}/generate`, `Generando ${dish.name}…`)));
-    li.append(button('Generar y publicar', () => runAction(
-      `/dishes/${dish.id}/generate`,
-      `Generando ${dish.name} para publicarlo…`,
-      { body: { publish: true } },
-    )));
   }
 
   const glbInput = document.createElement('input');
