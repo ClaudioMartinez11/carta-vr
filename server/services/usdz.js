@@ -124,13 +124,18 @@ function readPrimitive(prim, matrix) {
   return { points, normals, st, indices, min, max };
 }
 
-async function textureFile(texture, files, cache) {
+async function textureFile(texture, files, cache, { dataTexture = false } = {}) {
   if (cache.has(texture)) return cache.get(texture);
   let data = Buffer.from(texture.getImage());
   let extension = NATIVE_IMAGE_TYPES[texture.getMimeType()];
   if (!extension) {
-    data = await sharp(data).jpeg({ quality: 90 }).toBuffer();
-    extension = 'jpg';
+    if (dataTexture) {
+      data = await sharp(data).png().toBuffer();
+      extension = 'png';
+    } else {
+      data = await sharp(data).jpeg({ quality: 90 }).toBuffer();
+      extension = 'jpg';
+    }
   }
   const name = `textures/texture_${cache.size}.${extension}`;
   files.push({ name, data });
@@ -138,27 +143,23 @@ async function textureFile(texture, files, cache) {
   return name;
 }
 
-function materialBlock(id, material, textureName) {
+function materialBlock(id, material, textures) {
   const [r, g, b] = material ? material.getBaseColorFactor() : [0.8, 0.8, 0.8, 1];
   const roughness = material ? material.getRoughnessFactor() : 0.7;
   const metallic = material ? material.getMetallicFactor() : 0;
+  const [er, eg, eb] = material ? material.getEmissiveFactor() : [0, 0, 0];
+  const normalScale = material && material.getNormalTexture() ? material.getNormalScale() : 1;
+  const occlusionStrength = material && material.getOcclusionTexture() ? material.getOcclusionStrength() : 1;
   const path = `/Root/Materials/${id}`;
-  const diffuse = textureName
-    ? `color3f inputs:diffuseColor.connect = <${path}/diffuseTexture.outputs:rgb>`
+  const diffuse = textures.baseColor
+    ? `color3f inputs:diffuseColor.connect = <${path}/baseColorTexture.outputs:rgb>`
     : `color3f inputs:diffuseColor = (${num(r)}, ${num(g)}, ${num(b)})`;
-  const texture = textureName
-    ? `
-      def Shader "stReader"
-      {
-        uniform token info:id = "UsdPrimvarReader_float2"
-        string inputs:varname = "st"
-        float2 outputs:result
-      }
-
-      def Shader "diffuseTexture"
+  const shaders = Object.entries({
+    baseColorTexture: textures.baseColor && `
+      def Shader "baseColorTexture"
       {
         uniform token info:id = "UsdUVTexture"
-        asset inputs:file = @${textureName}@
+        asset inputs:file = @${textures.baseColor}@
         float2 inputs:st.connect = <${path}/stReader.outputs:result>
         float4 inputs:scale = (${num(r)}, ${num(g)}, ${num(b)}, 1)
         token inputs:sourceColorSpace = "sRGB"
@@ -166,8 +167,88 @@ function materialBlock(id, material, textureName) {
         token inputs:wrapT = "repeat"
         float3 outputs:rgb
       }
+`,
+    normalTexture: textures.normal && `
+      def Shader "normalTexture"
+      {
+        uniform token info:id = "UsdUVTexture"
+        asset inputs:file = @${textures.normal}@
+        float2 inputs:st.connect = <${path}/stReader.outputs:result>
+        float4 inputs:scale = (${num(2 * normalScale)}, ${num(2 * normalScale)}, 2, 1)
+        float4 inputs:bias = (${num(-normalScale)}, ${num(-normalScale)}, -1, 0)
+        token inputs:sourceColorSpace = "raw"
+        token inputs:wrapS = "repeat"
+        token inputs:wrapT = "repeat"
+        float3 outputs:rgb
+      }
+`,
+    metallicRoughnessTexture: textures.metallicRoughness && `
+      def Shader "metallicRoughnessTexture"
+      {
+        uniform token info:id = "UsdUVTexture"
+        asset inputs:file = @${textures.metallicRoughness}@
+        float2 inputs:st.connect = <${path}/stReader.outputs:result>
+        float4 inputs:scale = (1, ${num(roughness)}, ${num(metallic)}, 1)
+        token inputs:sourceColorSpace = "raw"
+        token inputs:wrapS = "repeat"
+        token inputs:wrapT = "repeat"
+        float outputs:g
+        float outputs:b
+      }
+`,
+    occlusionTexture: textures.occlusion && `
+      def Shader "occlusionTexture"
+      {
+        uniform token info:id = "UsdUVTexture"
+        asset inputs:file = @${textures.occlusion}@
+        float2 inputs:st.connect = <${path}/stReader.outputs:result>
+        float4 inputs:scale = (${num(occlusionStrength)}, 1, 1, 1)
+        float4 inputs:bias = (${num(1 - occlusionStrength)}, 0, 0, 0)
+        token inputs:sourceColorSpace = "raw"
+        token inputs:wrapS = "repeat"
+        token inputs:wrapT = "repeat"
+        float outputs:r
+      }
+`,
+    emissiveTexture: textures.emissive && `
+      def Shader "emissiveTexture"
+      {
+        uniform token info:id = "UsdUVTexture"
+        asset inputs:file = @${textures.emissive}@
+        float2 inputs:st.connect = <${path}/stReader.outputs:result>
+        float4 inputs:scale = (${num(er)}, ${num(eg)}, ${num(eb)}, 1)
+        token inputs:sourceColorSpace = "sRGB"
+        token inputs:wrapS = "repeat"
+        token inputs:wrapT = "repeat"
+        float3 outputs:rgb
+      }
+`,
+  }).filter(([, shader]) => shader).map(([, shader]) => shader).join('');
+  const uvReader = Object.values(textures).some(Boolean)
+    ? `
+      def Shader "stReader"
+      {
+        uniform token info:id = "UsdPrimvarReader_float2"
+        string inputs:varname = "st"
+        float2 outputs:result
+      }
 `
     : '';
+  const surfaceInputs = [
+    textures.normal
+      ? `        normal3f inputs:normal.connect = <${path}/normalTexture.outputs:rgb>`
+      : '',
+    textures.metallicRoughness
+      ? `        float inputs:metallic.connect = <${path}/metallicRoughnessTexture.outputs:b>\n        float inputs:roughness.connect = <${path}/metallicRoughnessTexture.outputs:g>`
+      : `        float inputs:metallic = ${num(metallic)}\n        float inputs:roughness = ${num(roughness)}`,
+    textures.occlusion
+      ? `        float inputs:occlusion.connect = <${path}/occlusionTexture.outputs:r>`
+      : '',
+    textures.emissive
+      ? `        color3f inputs:emissiveColor.connect = <${path}/emissiveTexture.outputs:rgb>`
+      : `        color3f inputs:emissiveColor = (${num(er)}, ${num(eg)}, ${num(eb)})`,
+  ].filter(Boolean).join('\n');
+
   return `    def Material "${id}"
     {
       token outputs:surface.connect = <${path}/surface.outputs:surface>
@@ -176,12 +257,11 @@ function materialBlock(id, material, textureName) {
       {
         uniform token info:id = "UsdPreviewSurface"
         ${diffuse}
-        float inputs:metallic = ${num(metallic)}
-        float inputs:roughness = ${num(roughness)}
+${surfaceInputs}
         float inputs:opacity = 1
         token outputs:surface
       }
-${texture}    }
+${uvReader}${shaders}    }
 `;
 }
 
@@ -233,9 +313,22 @@ async function glbToUsdz(glbBuffer) {
         if (!materialIds.has(material)) {
           const id = `Material_${materialIds.size}`;
           materialIds.set(material, id);
-          const texture = material && material.getBaseColorTexture();
-          const textureName = texture ? await textureFile(texture, files, textureCache) : null;
-          materials.push(materialBlock(id, material, textureName));
+          const textures = {};
+          if (material) {
+            const slots = {
+              baseColor: material.getBaseColorTexture(),
+              normal: material.getNormalTexture(),
+              metallicRoughness: material.getMetallicRoughnessTexture(),
+              occlusion: material.getOcclusionTexture(),
+              emissive: material.getEmissiveTexture(),
+            };
+            for (const [slot, texture] of Object.entries(slots)) {
+              if (!texture) continue;
+              const dataTexture = slot === 'normal' || slot === 'metallicRoughness' || slot === 'occlusion';
+              textures[slot] = await textureFile(texture, files, textureCache, { dataTexture });
+            }
+          }
+          materials.push(materialBlock(id, material, textures));
         }
         meshes.push(meshBlock(`Mesh_${meshes.length}`, readPrimitive(prim, matrix), materialIds.get(material)));
       }
