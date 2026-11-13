@@ -1,6 +1,7 @@
 const sharp = require('sharp');
-const { Document, NodeIO } = require('@gltf-transform/core');
+const { Document } = require('@gltf-transform/core');
 const { getBounds } = require('@gltf-transform/functions');
+const { createGltfIO } = require('./gltf-io');
 
 const SEGMENTS = 96;
 const FOOD_HEIGHT_RATIO = 0.2;
@@ -151,11 +152,11 @@ async function buildDishGlb({ texturePng, diameterCm }) {
   const node = doc.createNode('dish').setMesh(mesh);
   doc.createScene('scene').addChild(node);
 
-  return Buffer.from(await new NodeIO().writeBinary(doc));
+  return Buffer.from(await (await createGltfIO()).writeBinary(doc));
 }
 
 async function fitGlbToDiameter(glbBuffer, diameterCm, heightCm = null) {
-  const io = new NodeIO();
+  const io = await createGltfIO();
   const doc = await io.readBinary(new Uint8Array(glbBuffer));
   const root = doc.getRoot();
 

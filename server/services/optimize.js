@@ -1,7 +1,7 @@
-const { NodeIO } = require('@gltf-transform/core');
 const { weld, simplify, prune, textureCompress, dedup } = require('@gltf-transform/functions');
 const { MeshoptSimplifier } = require('meshoptimizer');
 const sharp = require('sharp');
+const { createGltfIO } = require('./gltf-io');
 
 const MAX_FACES = Number(process.env.MODEL_MAX_FACES) || 150000;
 const TEXTURE_SIZE = Number(process.env.MODEL_TEXTURE_SIZE) || 2048;
@@ -21,7 +21,7 @@ function countFaces(doc) {
 
 async function optimizeGlb(glbBuffer, { maxFaces = MAX_FACES, textureSize = TEXTURE_SIZE } = {}) {
   await MeshoptSimplifier.ready;
-  const io = new NodeIO();
+  const io = await createGltfIO();
   const doc = await io.readBinary(new Uint8Array(glbBuffer));
 
   const faces = countFaces(doc);

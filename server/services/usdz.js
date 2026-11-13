@@ -1,6 +1,6 @@
 const fs = require('node:fs/promises');
 const sharp = require('sharp');
-const { NodeIO } = require('@gltf-transform/core');
+const { createGltfIO } = require('./gltf-io');
 
 const ZIP_ALIGNMENT = 64;
 const MODEL_FILE = 'model.usda';
@@ -292,7 +292,7 @@ function meshBlock(name, data, materialId) {
 }
 
 async function glbToUsdz(glbBuffer) {
-  const doc = await new NodeIO().readBinary(new Uint8Array(glbBuffer));
+  const doc = await (await createGltfIO()).readBinary(new Uint8Array(glbBuffer));
   const files = [];
   const textureCache = new Map();
   const materialIds = new Map();
