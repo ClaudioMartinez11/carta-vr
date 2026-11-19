@@ -22,7 +22,7 @@ function adminRouter(db, { publicBaseUrl }) {
 
   router.get('/restaurants/:slug/qr', async (req, res, next) => {
     try {
-      const restaurant = db.prepare('SELECT slug FROM restaurants WHERE slug = ?').get(req.params.slug);
+      const restaurant = await db.prepare('SELECT slug FROM restaurants WHERE slug = ?').get(req.params.slug);
       if (!restaurant) return res.status(404).json({ error: 'Restaurante no encontrado' });
       const png = await QRCode.toBuffer(`${publicBaseUrl}/menu/${restaurant.slug}`, { width: 512 });
       res.type('png').send(png);
@@ -36,23 +36,23 @@ function adminRouter(db, { publicBaseUrl }) {
       if (!req.file) return res.status(400).json({ error: 'Falta la foto del plato' });
       const { name, description, price, category, volume, unit, container, pizza } = req.body;
       if (!name) return res.status(400).json({ error: 'name es obligatorio' });
-      const restaurant = db.prepare('SELECT id FROM restaurants ORDER BY id LIMIT 1').get();
+      const restaurant = await db.prepare('SELECT id FROM restaurants ORDER BY id LIMIT 1').get();
       if (!restaurant) return res.status(404).json({ error: 'No hay restaurante cargado' });
       const circle = parseCircle(req.body.circle);
 
-      const id = createDraftDish(db, {
+      const id = await createDraftDish(db, {
         restaurantId: restaurant.id, name, description, price, category, volume, unit, container, pizza: pizza === '1',
       });
       await savePendingPhoto(db, id, req.file.buffer, circle);
-      const dish = db.prepare('SELECT id, name, status, pending_status FROM dishes WHERE id = ?').get(id);
+      const dish = await db.prepare('SELECT id, name, status, pending_status FROM dishes WHERE id = ?').get(id);
       res.status(201).json(dish);
     } catch (err) {
       next(err);
     }
   });
 
-  router.get('/categories', (req, res) => {
-    const rows = db.prepare(`
+  router.get('/categories', async (req, res) => {
+    const rows = await db.prepare(`
       SELECT DISTINCT category FROM dishes
       WHERE status = 'published' AND category IS NOT NULL AND category <> ''
       ORDER BY category
@@ -60,8 +60,8 @@ function adminRouter(db, { publicBaseUrl }) {
     res.json(rows.map((row) => row.category));
   });
 
-  router.get('/dishes/pending', (req, res) => {
-    const dishes = db.prepare(`
+  router.get('/dishes/pending', async (req, res) => {
+    const dishes = await db.prepare(`
       SELECT d.id, d.name, d.status, d.pending_status, d.plate_diameter_cm, r.slug AS restaurant_slug
       FROM dishes d JOIN restaurants r ON r.id = d.restaurant_id
       WHERE d.pending_photo_path IS NOT NULL
@@ -70,8 +70,8 @@ function adminRouter(db, { publicBaseUrl }) {
     res.json(dishes);
   });
 
-  router.get('/dishes/published', (req, res) => {
-    const dishes = db.prepare(`
+  router.get('/dishes/published', async (req, res) => {
+    const dishes = await db.prepare(`
       SELECT d.id, d.name, r.slug AS restaurant_slug
       FROM dishes d JOIN restaurants r ON r.id = d.restaurant_id
       WHERE d.status = 'published' AND d.pending_photo_path IS NULL
@@ -80,8 +80,8 @@ function adminRouter(db, { publicBaseUrl }) {
     res.json(dishes);
   });
 
-  router.post('/dishes/:id/generate', express.json(), (req, res) => {
-    const dish = db.prepare('SELECT id, pending_photo_path, pending_status FROM dishes WHERE id = ?').get(req.params.id);
+  router.post('/dishes/:id/generate', express.json(), async (req, res) => {
+    const dish = await db.prepare('SELECT id, pending_photo_path, pending_status FROM dishes WHERE id = ?').get(req.params.id);
     if (!dish) return res.status(404).json({ error: 'Plato no encontrado' });
     if (!dish.pending_photo_path) return res.status(409).json({ error: 'El plato no tiene una foto pendiente' });
     if (dish.pending_status === 'processing') return res.status(409).json({ error: 'Ya se está generando' });
@@ -94,11 +94,11 @@ function adminRouter(db, { publicBaseUrl }) {
 
   router.post('/dishes/:id/publish', async (req, res, next) => {
     try {
-      const dish = db.prepare('SELECT id, pending_status FROM dishes WHERE id = ?').get(req.params.id);
+      const dish = await db.prepare('SELECT id, pending_status FROM dishes WHERE id = ?').get(req.params.id);
       if (!dish) return res.status(404).json({ error: 'Plato no encontrado' });
       if (dish.pending_status !== 'ready') return res.status(409).json({ error: 'El modelo nuevo todavía no está listo' });
       await publishPendingDish(db, dish.id);
-      res.json(db.prepare('SELECT id, name, status, pending_status FROM dishes WHERE id = ?').get(dish.id));
+      res.json(await db.prepare('SELECT id, name, status, pending_status FROM dishes WHERE id = ?').get(dish.id));
     } catch (err) {
       next(err);
     }
@@ -106,7 +106,7 @@ function adminRouter(db, { publicBaseUrl }) {
 
   router.post('/dishes/:id/glb', glbUpload.single('glb'), async (req, res, next) => {
     try {
-      const dish = db.prepare('SELECT id, pending_photo_path, pending_status FROM dishes WHERE id = ?').get(req.params.id);
+      const dish = await db.prepare('SELECT id, pending_photo_path, pending_status FROM dishes WHERE id = ?').get(req.params.id);
       if (!dish) return res.status(404).json({ error: 'Plato no encontrado' });
       if (!dish.pending_photo_path) return res.status(409).json({ error: 'El plato no tiene una foto pendiente' });
       if (dish.pending_status === 'processing') return res.status(409).json({ error: 'Ya se está generando' });
@@ -120,7 +120,7 @@ function adminRouter(db, { publicBaseUrl }) {
 
   router.delete('/dishes/:id', async (req, res, next) => {
     try {
-      const dish = db.prepare('SELECT id, pending_status FROM dishes WHERE id = ?').get(req.params.id);
+      const dish = await db.prepare('SELECT id, pending_status FROM dishes WHERE id = ?').get(req.params.id);
       if (!dish) return res.status(404).json({ error: 'Plato no encontrado' });
       if (dish.pending_status === 'processing') return res.status(409).json({ error: 'El plato se está generando' });
       await deleteDish(db, dish.id);
@@ -130,8 +130,8 @@ function adminRouter(db, { publicBaseUrl }) {
     }
   });
 
-  router.get('/dishes/:id', (req, res) => {
-    const dish = db.prepare('SELECT id, name, status, pending_status FROM dishes WHERE id = ?').get(req.params.id);
+  router.get('/dishes/:id', async (req, res) => {
+    const dish = await db.prepare('SELECT id, name, status, pending_status FROM dishes WHERE id = ?').get(req.params.id);
     if (!dish) return res.status(404).json({ error: 'Plato no encontrado' });
     res.json(dish);
   });

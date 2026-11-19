@@ -1,16 +1,16 @@
-const fs = require('node:fs/promises');
 const path = require('node:path');
 const { cropToPlate } = require('./services/crop');
 const { getOutpaintProvider } = require('./services/outpaint');
 const { buildDishGlb, fitGlbToDiameter } = require('./services/glb');
-const { buildUsdz } = require('./services/usdz');
+const { glbToUsdz } = require('./services/usdz');
+const storage = require('./services/storage');
 const { generateModel } = require('./services/meshy');
 const sharp = require('sharp');
 const { generateTripoGlb } = require('./services/tripo');
 const { optimizeGlb } = require('./services/optimize');
 const { generateGlb, generateReliefGlb, generatePlateGlb } = require('./services/triposr');
 
-const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, '..', 'data');
+const DATA_DIR = storage.DATA_DIR;
 const PUBLISHED_FILES = ['photo.jpg', 'texture.png', 'model.glb', 'model.usdz'];
 
 function dishDir(dishId) {
@@ -31,8 +31,9 @@ async function generateWorkerGlb(texturePng, { photoBuffer, circle }) {
 
 async function saveModels(glb, dir) {
   const glbPath = path.join(dir, 'model.glb');
-  await fs.writeFile(glbPath, glb);
-  const usdzPath = await buildUsdz(glbPath, path.join(dir, 'model.usdz'));
+  await storage.writeFile(glbPath, glb);
+  const usdzPath = path.join(dir, 'model.usdz');
+  await storage.writeFile(usdzPath, await glbToUsdz(glb));
   return { glbPath, usdzPath };
 }
 
@@ -57,10 +58,10 @@ async function buildModels(texturePng, diameterCm, heightCm, dir, source) {
 
 async function savePendingPhoto(db, dishId, photoBuffer, circle) {
   const dir = pendingDir(dishId);
-  await fs.mkdir(dir, { recursive: true });
+  await storage.mkdir(dir, { recursive: true });
   const photoPath = path.join(dir, 'photo.jpg');
-  await fs.writeFile(photoPath, photoBuffer);
-  db.prepare(`
+  await storage.writeFile(photoPath, photoBuffer);
+  await db.prepare(`
     UPDATE dishes
     SET pending_photo_path = ?, pending_circle = ?, pending_texture_path = NULL,
         pending_glb_path = NULL, pending_usdz_path = NULL, pending_status = NULL,
@@ -70,50 +71,50 @@ async function savePendingPhoto(db, dishId, photoBuffer, circle) {
 }
 
 async function generatePendingDish(db, dishId) {
-  const dish = db.prepare('SELECT * FROM dishes WHERE id = ?').get(dishId);
+  const dish = await db.prepare('SELECT * FROM dishes WHERE id = ?').get(dishId);
   if (!dish) throw new Error(`Plato ${dishId} no existe`);
   if (!dish.pending_photo_path) throw new Error('El plato no tiene una foto pendiente de convertir');
 
-  db.prepare("UPDATE dishes SET pending_status = 'processing' WHERE id = ?").run(dishId);
+  await db.prepare("UPDATE dishes SET pending_status = 'processing' WHERE id = ?").run(dishId);
   try {
     const dir = pendingDir(dishId);
-    const photoBuffer = await fs.readFile(dish.pending_photo_path);
+    const photoBuffer = await storage.readFile(dish.pending_photo_path);
     const circle = JSON.parse(dish.pending_circle);
 
     const plate = await cropToPlate(photoBuffer, circle);
     const outpaint = await getOutpaintProvider()(plate.png);
 
     const texturePath = path.join(dir, 'texture.png');
-    await fs.writeFile(texturePath, outpaint.png);
+    await storage.writeFile(texturePath, outpaint.png);
 
     const { glbPath, usdzPath } = await buildModels(outpaint.png, dish.plate_diameter_cm, dish.real_height_cm, dir, { photoBuffer, circle });
 
-    db.prepare(`
+    await db.prepare(`
       UPDATE dishes
       SET pending_texture_path = ?, pending_glb_path = ?, pending_usdz_path = ?, pending_status = 'ready'
       WHERE id = ?
     `).run(texturePath, glbPath, usdzPath, dishId);
   } catch (err) {
-    db.prepare("UPDATE dishes SET pending_status = 'failed' WHERE id = ?").run(dishId);
+    await db.prepare("UPDATE dishes SET pending_status = 'failed' WHERE id = ?").run(dishId);
     throw err;
   }
 }
 
 async function attachPendingGlb(db, dishId, glb) {
-  const dish = db.prepare('SELECT * FROM dishes WHERE id = ?').get(dishId);
+  const dish = await db.prepare('SELECT * FROM dishes WHERE id = ?').get(dishId);
   if (!dish) throw new Error(`Plato ${dishId} no existe`);
   const dir = pendingDir(dishId);
-  await fs.mkdir(dir, { recursive: true });
+  await storage.mkdir(dir, { recursive: true });
 
-  const photoBuffer = await fs.readFile(dish.pending_photo_path);
+  const photoBuffer = await storage.readFile(dish.pending_photo_path);
   const plate = await cropToPlate(photoBuffer, JSON.parse(dish.pending_circle));
   const texturePath = path.join(dir, 'texture.png');
-  await fs.writeFile(texturePath, plate.png);
+  await storage.writeFile(texturePath, plate.png);
 
   const optimized = await optimizeGlb(glb);
   const model = await fitGlbToDiameter(optimized, dish.plate_diameter_cm, dish.real_height_cm);
   const { glbPath, usdzPath } = await saveModels(model, dir);
-  db.prepare(`
+  await db.prepare(`
     UPDATE dishes
     SET pending_texture_path = ?, pending_glb_path = ?, pending_usdz_path = ?, pending_status = 'ready',
         updated_at = datetime('now')
@@ -123,30 +124,30 @@ async function attachPendingGlb(db, dishId, glb) {
 
 async function moveIfExists(from, to) {
   try {
-    await fs.rename(from, to);
+    await storage.rename(from, to);
   } catch (err) {
     if (err.code !== 'ENOENT') throw err;
   }
 }
 
 async function publishPendingDish(db, dishId) {
-  const dish = db.prepare('SELECT * FROM dishes WHERE id = ?').get(dishId);
+  const dish = await db.prepare('SELECT * FROM dishes WHERE id = ?').get(dishId);
   if (!dish) throw new Error(`Plato ${dishId} no existe`);
   if (dish.pending_status !== 'ready') throw new Error('El modelo nuevo todavía no está listo para publicar');
 
   const dir = dishDir(dishId);
   const backup = path.join(dir, 'old');
-  await fs.rm(backup, { recursive: true, force: true });
-  await fs.mkdir(backup, { recursive: true });
+  await storage.rm(backup, { recursive: true, force: true });
+  await storage.mkdir(backup, { recursive: true });
   for (const name of PUBLISHED_FILES) {
     await moveIfExists(path.join(dir, name), path.join(backup, name));
   }
   const pending = pendingDir(dishId);
   for (const name of PUBLISHED_FILES) {
-    await fs.rename(path.join(pending, name), path.join(dir, name));
+    await storage.rename(path.join(pending, name), path.join(dir, name));
   }
 
-  db.prepare(`
+  await db.prepare(`
     UPDATE dishes
     SET photo_path = ?, texture_path = ?, glb_path = ?, usdz_path = ?, status = 'published',
         updated_at = datetime('now'),
@@ -183,12 +184,14 @@ function createDraftDish(db, { restaurantId, name, description, price, category,
     restaurantId, name, description || null, price ? Number(price) : null, category || null,
     pizza ? PIZZA_DIAMETER_CM : DEFAULT_PLATE_DIAMETER_CM, realHeightCm(volume, unit, container), pizza ? 1 : 0,
   );
-  return info.lastInsertRowid;
+  return info && typeof info.then === 'function'
+    ? info.then((result) => result.lastInsertRowid)
+    : info.lastInsertRowid;
 }
 
 async function deleteDish(db, dishId) {
-  db.prepare('DELETE FROM dishes WHERE id = ?').run(dishId);
-  await fs.rm(dishDir(dishId), { recursive: true, force: true });
+  await db.prepare('DELETE FROM dishes WHERE id = ?').run(dishId);
+  await storage.rm(dishDir(dishId), { recursive: true, force: true });
 }
 
 module.exports = {

@@ -41,14 +41,17 @@ function restaurantRouter(db, { publicBaseUrl }) {
   router.use(requireRestaurant);
 
   router.param('slug', (req, res, next, slug) => {
-    const restaurant = db.prepare('SELECT id, slug FROM restaurants WHERE slug = ?').get(slug);
-    if (!restaurant) return res.status(404).json({ error: 'Restaurante no encontrado' });
-    req.restaurant = restaurant;
-    next();
+    Promise.resolve(db.prepare('SELECT id, slug FROM restaurants WHERE slug = ?').get(slug))
+      .then((restaurant) => {
+        if (!restaurant) return res.status(404).json({ error: 'Restaurante no encontrado' });
+        req.restaurant = restaurant;
+        next();
+      })
+      .catch(next);
   });
 
-  function ownDish(req, res) {
-    const dish = db.prepare('SELECT * FROM dishes WHERE id = ? AND restaurant_id = ?').get(req.params.id, req.restaurant.id);
+  async function ownDish(req, res) {
+    const dish = await db.prepare('SELECT * FROM dishes WHERE id = ? AND restaurant_id = ?').get(req.params.id, req.restaurant.id);
     if (!dish) res.status(404).json({ error: 'Plato no encontrado' });
     return dish;
   }
@@ -62,10 +65,10 @@ function restaurantRouter(db, { publicBaseUrl }) {
     }
   });
 
-  router.get('/:slug/dishes', (req, res) => {
-    const rows = db.prepare(`
+  router.get('/:slug/dishes', async (req, res) => {
+    const rows = (await db.prepare(`
       SELECT * FROM dishes WHERE restaurant_id = ? ORDER BY category, name
-    `).all(req.restaurant.id).map(toDashboardDish);
+    `).all(req.restaurant.id)).map(toDashboardDish);
     res.json({
       published: rows.filter((d) => d.status === 'published' && !d.pending_photo_url),
       draft: rows.filter((d) => d.status === 'draft'),
@@ -73,7 +76,7 @@ function restaurantRouter(db, { publicBaseUrl }) {
     });
   });
 
-  router.post('/:slug/dishes', upload.single('photo'), (req, res, next) => {
+  router.post('/:slug/dishes', upload.single('photo'), async (req, res, next) => {
     try {
       if (!req.file || !req.file.mimetype.startsWith('image/')) {
         return res.status(400).json({ error: 'Subí una foto del plato' });
@@ -81,20 +84,19 @@ function restaurantRouter(db, { publicBaseUrl }) {
       const { name, description, price, category, volume, unit, container, pizza } = req.body;
       if (!name) return res.status(400).json({ error: 'name es obligatorio' });
       const circle = parseCircle(req.body.circle);
-      const id = createDraftDish(db, {
+      const id = await createDraftDish(db, {
         restaurantId: req.restaurant.id, name, description, price, category, volume, unit, container, pizza: pizza === '1',
       });
-      savePendingPhoto(db, id, req.file.buffer, circle)
-        .then(() => res.status(201).json(toDashboardDish(db.prepare('SELECT * FROM dishes WHERE id = ?').get(id))))
-        .catch(next);
+      await savePendingPhoto(db, id, req.file.buffer, circle);
+      res.status(201).json(toDashboardDish(await db.prepare('SELECT * FROM dishes WHERE id = ?').get(id)));
     } catch (err) {
       next(err);
     }
   });
 
-  router.post('/:slug/dishes/:id/replacement', upload.single('photo'), (req, res, next) => {
+  router.post('/:slug/dishes/:id/replacement', upload.single('photo'), async (req, res, next) => {
     try {
-      const dish = ownDish(req, res);
+      const dish = await ownDish(req, res);
       if (!dish) return;
       if (dish.status !== 'published') return res.status(409).json({ error: 'Solo se puede reemplazar un plato publicado' });
       if (dish.pending_status === 'processing') return res.status(409).json({ error: 'El modelo nuevo se está generando' });
@@ -102,9 +104,8 @@ function restaurantRouter(db, { publicBaseUrl }) {
         return res.status(400).json({ error: 'Subí una foto del plato' });
       }
       const circle = parseCircle(req.body.circle);
-      savePendingPhoto(db, dish.id, req.file.buffer, circle)
-        .then(() => res.status(201).json(toDashboardDish(db.prepare('SELECT * FROM dishes WHERE id = ?').get(dish.id))))
-        .catch(next);
+      await savePendingPhoto(db, dish.id, req.file.buffer, circle);
+      res.status(201).json(toDashboardDish(await db.prepare('SELECT * FROM dishes WHERE id = ?').get(dish.id)));
     } catch (err) {
       next(err);
     }
@@ -112,7 +113,7 @@ function restaurantRouter(db, { publicBaseUrl }) {
 
   router.delete('/:slug/dishes/:id', async (req, res, next) => {
     try {
-      const dish = ownDish(req, res);
+      const dish = await ownDish(req, res);
       if (!dish) return;
       if (dish.pending_status === 'processing') return res.status(409).json({ error: 'El modelo nuevo se está generando' });
       await deleteDish(db, dish.id);

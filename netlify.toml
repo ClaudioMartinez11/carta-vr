@@ -1,0 +1,37 @@
+[build]
+publish = "public"
+
+[build.environment]
+NODE_VERSION = "22"
+
+[[redirects]]
+from = "/api/*"
+to = "https://carta-vr-backend.onrender.com/api/:splat"
+status = 200
+force = true
+
+[[redirects]]
+from = "/media/dishes/*"
+to = "https://carta-vr-backend.onrender.com/media/dishes/:splat"
+status = 200
+force = true
+
+[[redirects]]
+from = "/menu/*"
+to = "/menu.html"
+status = 200
+
+[[redirects]]
+from = "/item/*"
+to = "/item.html"
+status = 200
+
+[[redirects]]
+from = "/restaurant/*"
+to = "/restaurant.html"
+status = 200
+
+[[redirects]]
+from = "/admin"
+to = "/admin.html"
+status = 200

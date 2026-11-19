@@ -60,16 +60,16 @@ function menuRouter(db) {
   const router = express.Router();
   const allowReview = createRateLimiter(RATE_LIMIT);
 
-  router.get('/restaurants/:slug', (req, res) => {
-    const restaurant = db.prepare('SELECT id, slug, name FROM restaurants WHERE slug = ?').get(req.params.slug);
+  router.get('/restaurants/:slug', async (req, res) => {
+    const restaurant = await db.prepare('SELECT id, slug, name FROM restaurants WHERE slug = ?').get(req.params.slug);
     if (!restaurant) return res.status(404).json({ error: 'Restaurante no encontrado' });
     res.json(restaurant);
   });
 
-  router.get('/restaurants/:slug/dishes', (req, res) => {
-    const restaurant = db.prepare('SELECT id FROM restaurants WHERE slug = ?').get(req.params.slug);
+  router.get('/restaurants/:slug/dishes', async (req, res) => {
+    const restaurant = await db.prepare('SELECT id FROM restaurants WHERE slug = ?').get(req.params.slug);
     if (!restaurant) return res.status(404).json({ error: 'Restaurante no encontrado' });
-    const dishes = db.prepare(`
+    const dishes = await db.prepare(`
       SELECT ${DISH_COLUMNS}
       FROM dishes
       WHERE restaurant_id = ? AND status = 'published'
@@ -78,8 +78,8 @@ function menuRouter(db) {
     res.json(dishes.map(toPublicDish));
   });
 
-  router.get('/dishes/:id', (req, res) => {
-    const dish = db.prepare(`
+  router.get('/dishes/:id', async (req, res) => {
+    const dish = await db.prepare(`
       SELECT ${DISH_COLUMNS}
       FROM dishes
       WHERE id = ? AND status = 'published'
@@ -88,19 +88,19 @@ function menuRouter(db) {
     res.json(toPublicDish(dish));
   });
 
-  router.get('/dishes/:id/reviews', (req, res) => {
-    const dish = db.prepare("SELECT id FROM dishes WHERE id = ? AND status = 'published'").get(req.params.id);
+  router.get('/dishes/:id/reviews', async (req, res) => {
+    const dish = await db.prepare("SELECT id FROM dishes WHERE id = ? AND status = 'published'").get(req.params.id);
     if (!dish) return res.status(404).json({ error: 'Plato no encontrado' });
-    const summary = db.prepare('SELECT ROUND(AVG(rating), 1) AS average, COUNT(*) AS count FROM reviews WHERE dish_id = ?').get(dish.id);
-    const reviews = db.prepare(`
+    const summary = await db.prepare('SELECT ROUND(AVG(rating), 1) AS average, COUNT(*) AS count FROM reviews WHERE dish_id = ?').get(dish.id);
+    const reviews = await db.prepare(`
       SELECT id, author, rating, comment, created_at FROM reviews
       WHERE dish_id = ? ORDER BY id DESC LIMIT ?
     `).all(dish.id, REVIEWS_PER_PAGE);
     res.json({ average: summary.average, count: summary.count, reviews });
   });
 
-  router.post('/dishes/:id/reviews', express.json({ limit: '10kb' }), (req, res) => {
-    const dish = db.prepare("SELECT id FROM dishes WHERE id = ? AND status = 'published'").get(req.params.id);
+  router.post('/dishes/:id/reviews', express.json({ limit: '10kb' }), async (req, res) => {
+    const dish = await db.prepare("SELECT id FROM dishes WHERE id = ? AND status = 'published'").get(req.params.id);
     if (!dish) return res.status(404).json({ error: 'Plato no encontrado' });
 
     const { review, error } = validateReview(req.body || {});
@@ -109,10 +109,10 @@ function menuRouter(db) {
       return res.status(429).json({ error: 'Enviaste muchas reseñas seguidas. Probá de nuevo en unos minutos.' });
     }
 
-    const { lastInsertRowid } = db.prepare(
+    const { lastInsertRowid } = await db.prepare(
       'INSERT INTO reviews (dish_id, author, rating, comment) VALUES (?, ?, ?, ?)',
     ).run(dish.id, review.author, review.rating, review.comment);
-    const saved = db.prepare('SELECT id, author, rating, comment, created_at FROM reviews WHERE id = ?').get(lastInsertRowid);
+    const saved = await db.prepare('SELECT id, author, rating, comment, created_at FROM reviews WHERE id = ?').get(lastInsertRowid);
     res.status(201).json(saved);
   });
 
