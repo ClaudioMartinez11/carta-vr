@@ -12,15 +12,17 @@ services:
         value: "true"
       - key: DATABASE_URL
         sync: false
-      - key: REQUIRE_R2_STORAGE
+      - key: REQUIRE_S3_STORAGE
         value: "true"
-      - key: R2_ACCOUNT_ID
+      - key: SUPABASE_S3_ENDPOINT
         sync: false
-      - key: R2_ACCESS_KEY_ID
+      - key: SUPABASE_S3_REGION
         sync: false
-      - key: R2_SECRET_ACCESS_KEY
+      - key: SUPABASE_S3_ACCESS_KEY_ID
         sync: false
-      - key: R2_BUCKET
+      - key: SUPABASE_S3_SECRET_ACCESS_KEY
+        sync: false
+      - key: SUPABASE_S3_BUCKET
         sync: false
       - key: DATA_DIR
         value: /tmp/carta-vr

@@ -7,35 +7,14 @@ const {
   GetObjectCommand,
   ListObjectsV2Command,
   PutObjectCommand,
-  S3Client,
 } = require('@aws-sdk/client-s3');
+const { createS3Client, readS3Config } = require('./s3-client');
 
 const DATA_DIR = path.resolve(process.env.DATA_DIR || path.join(__dirname, '..', '..', 'data'));
-const R2_BUCKET = process.env.R2_BUCKET;
-const R2_CONFIG = {
-  accountId: process.env.R2_ACCOUNT_ID,
-  accessKeyId: process.env.R2_ACCESS_KEY_ID,
-  secretAccessKey: process.env.R2_SECRET_ACCESS_KEY,
-};
-const remoteStorage = Boolean(R2_BUCKET);
-
-if (process.env.REQUIRE_R2_STORAGE === 'true' && !remoteStorage) {
-  throw new Error('R2_BUCKET no está configurado');
-}
-if (remoteStorage && Object.values(R2_CONFIG).some((value) => !value)) {
-  throw new Error('R2 requiere R2_ACCOUNT_ID, R2_ACCESS_KEY_ID y R2_SECRET_ACCESS_KEY');
-}
-
-const client = remoteStorage
-  ? new S3Client({
-    region: 'auto',
-    endpoint: `https://${R2_CONFIG.accountId}.r2.cloudflarestorage.com`,
-    credentials: {
-      accessKeyId: R2_CONFIG.accessKeyId,
-      secretAccessKey: R2_CONFIG.secretAccessKey,
-    },
-  })
-  : null;
+const S3_CONFIG = readS3Config();
+const STORAGE_BUCKET = S3_CONFIG && S3_CONFIG.bucket;
+const remoteStorage = Boolean(S3_CONFIG);
+const client = S3_CONFIG ? createS3Client(S3_CONFIG) : null;
 
 function objectKey(filePath) {
   const absolutePath = path.resolve(filePath);
@@ -72,7 +51,7 @@ async function writeFile(filePath, data) {
     return;
   }
   await client.send(new PutObjectCommand({
-    Bucket: R2_BUCKET,
+    Bucket: STORAGE_BUCKET,
     Key: objectKey(filePath),
     Body: data,
     ContentType: contentType(filePath),
@@ -82,7 +61,7 @@ async function writeFile(filePath, data) {
 async function readFile(filePath) {
   if (!remoteStorage) return fs.readFile(filePath);
   try {
-    const result = await client.send(new GetObjectCommand({ Bucket: R2_BUCKET, Key: objectKey(filePath) }));
+    const result = await client.send(new GetObjectCommand({ Bucket: STORAGE_BUCKET, Key: objectKey(filePath) }));
     return Buffer.from(await result.Body.transformToByteArray());
   } catch (err) {
     if (missingObject(err)) err.code = 'ENOENT';
@@ -95,7 +74,7 @@ async function getObject(filePath) {
     return { Body: require('node:fs').createReadStream(filePath), ContentType: contentType(filePath) };
   }
   try {
-    return await client.send(new GetObjectCommand({ Bucket: R2_BUCKET, Key: objectKey(filePath) }));
+    return await client.send(new GetObjectCommand({ Bucket: STORAGE_BUCKET, Key: objectKey(filePath) }));
   } catch (err) {
     if (missingObject(err)) err.code = 'ENOENT';
     throw err;
@@ -108,11 +87,11 @@ async function rename(fromPath, toPath) {
   const targetKey = objectKey(toPath);
   try {
     await client.send(new CopyObjectCommand({
-      Bucket: R2_BUCKET,
-      CopySource: `${R2_BUCKET}/${sourceKey.split('/').map(encodeURIComponent).join('/')}`,
+      Bucket: STORAGE_BUCKET,
+      CopySource: `${STORAGE_BUCKET}/${sourceKey.split('/').map(encodeURIComponent).join('/')}`,
       Key: targetKey,
     }));
-    await client.send(new DeleteObjectCommand({ Bucket: R2_BUCKET, Key: sourceKey }));
+    await client.send(new DeleteObjectCommand({ Bucket: STORAGE_BUCKET, Key: sourceKey }));
   } catch (err) {
     if (missingObject(err)) err.code = 'ENOENT';
     throw err;
@@ -123,7 +102,7 @@ async function rm(filePath, { recursive = false, force = false } = {}) {
   if (!remoteStorage) return fs.rm(filePath, { recursive, force });
   const key = objectKey(filePath);
   if (!recursive) {
-    await client.send(new DeleteObjectCommand({ Bucket: R2_BUCKET, Key: key }));
+    await client.send(new DeleteObjectCommand({ Bucket: STORAGE_BUCKET, Key: key }));
     return;
   }
 
@@ -131,25 +110,25 @@ async function rm(filePath, { recursive = false, force = false } = {}) {
   let continuationToken;
   do {
     const page = await client.send(new ListObjectsV2Command({
-      Bucket: R2_BUCKET,
+      Bucket: STORAGE_BUCKET,
       Prefix: prefix,
       ContinuationToken: continuationToken,
     }));
     const objects = (page.Contents || []).map(({ Key }) => ({ Key }));
     if (objects.length) {
       await client.send(new DeleteObjectsCommand({
-        Bucket: R2_BUCKET,
+        Bucket: STORAGE_BUCKET,
         Delete: { Objects: objects, Quiet: true },
       }));
     }
     continuationToken = page.IsTruncated ? page.NextContinuationToken : undefined;
   } while (continuationToken);
   if (!force) {
-    const object = await client.send(new GetObjectCommand({ Bucket: R2_BUCKET, Key: key })).catch((err) => {
+    const object = await client.send(new GetObjectCommand({ Bucket: STORAGE_BUCKET, Key: key })).catch((err) => {
       if (!missingObject(err)) throw err;
       return null;
     });
-    if (object) await client.send(new DeleteObjectCommand({ Bucket: R2_BUCKET, Key: key }));
+    if (object) await client.send(new DeleteObjectCommand({ Bucket: STORAGE_BUCKET, Key: key }));
   }
 }
 

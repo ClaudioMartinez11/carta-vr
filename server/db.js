@@ -97,7 +97,7 @@ function createPostgresDatabase(pool) {
   };
 }
 
-async function openPostgresDatabase(connectionString) {
+async function openPostgresPool(connectionString) {
   const { Pool, types } = require('pg');
   types.setTypeParser(20, Number);
   types.setTypeParser(1700, Number);
@@ -152,7 +152,11 @@ async function openPostgresDatabase(connectionString) {
     await pool.query(`ALTER TABLE dishes ADD COLUMN IF NOT EXISTS ${name} ${type}`);
   }
 
-  return createPostgresDatabase(pool);
+  return pool;
+}
+
+async function openPostgresDatabase(connectionString) {
+  return createPostgresDatabase(await openPostgresPool(connectionString));
 }
 
 function openDatabase(file = DB_PATH) {
@@ -164,4 +168,4 @@ function openDatabase(file = DB_PATH) {
   return openSqliteDatabase(file);
 }
 
-module.exports = { createPostgresDatabase, openDatabase, DB_PATH, postgresQuery };
+module.exports = { createPostgresDatabase, openDatabase, openPostgresPool, DB_PATH, postgresQuery };
