@@ -9,9 +9,10 @@ const sharp = require('sharp');
 const { generateTripoGlb } = require('./services/tripo');
 const { optimizeGlb } = require('./services/optimize');
 const { generateGlb, generateReliefGlb, generatePlateGlb } = require('./services/triposr');
+const { createMenuImage } = require('./services/menu-image');
 
 const DATA_DIR = storage.DATA_DIR;
-const PUBLISHED_FILES = ['photo.jpg', 'texture.png', 'model.glb', 'model.usdz'];
+const PUBLISHED_FILES = ['photo.jpg', 'card.webp', 'texture.png', 'model.glb', 'model.usdz'];
 
 function dishDir(dishId) {
   return path.join(DATA_DIR, 'dishes', String(dishId));
@@ -136,13 +137,17 @@ async function publishPendingDish(db, dishId) {
   if (dish.pending_status !== 'ready') throw new Error('El modelo nuevo todavía no está listo para publicar');
 
   const dir = dishDir(dishId);
+  const pending = pendingDir(dishId);
+  const pendingPhotoPath = path.join(pending, 'photo.jpg');
+  const cardImage = await createMenuImage(await storage.readFile(pendingPhotoPath));
+  await storage.writeFile(path.join(pending, 'card.webp'), cardImage);
+
   const backup = path.join(dir, 'old');
   await storage.rm(backup, { recursive: true, force: true });
   await storage.mkdir(backup, { recursive: true });
   for (const name of PUBLISHED_FILES) {
     await moveIfExists(path.join(dir, name), path.join(backup, name));
   }
-  const pending = pendingDir(dishId);
   for (const name of PUBLISHED_FILES) {
     await storage.rename(path.join(pending, name), path.join(dir, name));
   }
@@ -150,7 +155,7 @@ async function publishPendingDish(db, dishId) {
   await db.prepare(`
     UPDATE dishes
     SET photo_path = ?, texture_path = ?, glb_path = ?, usdz_path = ?, status = 'published',
-        updated_at = datetime('now'),
+        updated_at = ?,
         pending_photo_path = NULL, pending_texture_path = NULL, pending_glb_path = NULL,
         pending_usdz_path = NULL, pending_circle = NULL, pending_status = NULL
     WHERE id = ?
@@ -159,6 +164,7 @@ async function publishPendingDish(db, dishId) {
     path.join(dir, 'texture.png'),
     path.join(dir, 'model.glb'),
     path.join(dir, 'model.usdz'),
+    new Date().toISOString(),
     dishId,
   );
 }

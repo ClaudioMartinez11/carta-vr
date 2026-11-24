@@ -8,6 +8,7 @@
     "dev": "node server/index.js",
     "start": "node server/index.js",
     "build": "node scripts/generate-menu-qr.js",
+    "optimize:menu-images": "node scripts/optimize-menu-images.js",
     "test": "node --test"
   },
   "engines": {

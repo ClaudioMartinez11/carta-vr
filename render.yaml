@@ -3,7 +3,7 @@ services:
     name: carta-vr-backend
     runtime: node
     plan: free
-    buildCommand: npm install
+    buildCommand: npm install && npm run optimize:menu-images
     startCommand: npm start
     envVars:
       - key: NODE_VERSION

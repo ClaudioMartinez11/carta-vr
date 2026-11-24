@@ -2,6 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const sharp = require('sharp');
 const { cropToPlate, OUTPUT_SIZE } = require('../server/services/crop');
+const { createMenuImage } = require('../server/services/menu-image');
 const { buildDishGlb, fitGlbToDiameter } = require('../server/services/glb');
 const { NodeIO } = require('@gltf-transform/core');
 const { getBounds } = require('@gltf-transform/functions');
@@ -46,6 +47,18 @@ test('cropToPlate devuelve un PNG cuadrado con transparencia fuera del círculo'
   const alphaAt = (x, y) => data[(y * OUTPUT_SIZE + x) * 4 + 3];
   assert.equal(alphaAt(0, 0), 0, 'esquina debe ser transparente');
   assert.equal(alphaAt(OUTPUT_SIZE / 2, OUTPUT_SIZE / 2), 255, 'centro debe ser opaco');
+});
+
+test('createMenuImage reduce el tamaño y limita las dimensiones para la carta', async () => {
+  const photo = await sharp({
+    create: { width: 1600, height: 1200, channels: 3, background: '#c9a46a' },
+  }).jpeg({ quality: 95 }).toBuffer();
+
+  const optimized = await createMenuImage(photo);
+  const meta = await sharp(optimized).metadata();
+  assert.equal(meta.format, 'webp');
+  assert.deepEqual([meta.width, meta.height], [640, 480]);
+  assert.ok(optimized.length < photo.length);
 });
 
 test('buildDishGlb genera plato sólido con superficie texturizada y diámetro en metros', async () => {

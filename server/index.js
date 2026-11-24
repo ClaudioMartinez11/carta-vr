@@ -21,6 +21,12 @@ function createApp(db) {
   const app = express();
 
   app.use(express.static(PUBLIC_DIR));
+  app.use('/media/dishes', (req, res, next) => {
+    if (req.path.endsWith('/card.webp') && req.query.v) {
+      res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+    }
+    next();
+  });
   // Solo se exponen los medios de platos; carta.db y otros archivos quedan privados.
   if (storage.remoteStorage) {
     app.use('/media/dishes', async (req, res, next) => {

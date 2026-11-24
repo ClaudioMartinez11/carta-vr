@@ -18,6 +18,7 @@ const {
   createDraftDish, savePendingPhoto, generatePendingDish, publishPendingDish, DATA_DIR,
 } = require('../server/pipeline');
 const { buildDishGlb } = require('../server/services/glb');
+const { optimizePublishedPhotos } = require('../scripts/optimize-menu-images');
 
 const RESTAURANT_AUTH = { 'x-restaurant-password': 'secreto-restaurante' };
 const ADMIN_AUTH = { 'x-admin-password': 'secreto-admin' };
@@ -181,6 +182,7 @@ test('publishPendingDish mueve los archivos, guarda el anterior en old/ y limpia
     assert.equal(first.glb_path, path.join(dir, 'model.glb'));
     assert.ok(fs.existsSync(path.join(dir, 'model.glb')));
     assert.ok(fs.existsSync(path.join(dir, 'model.usdz')));
+    assert.ok(fs.existsSync(path.join(dir, 'card.webp')));
     assert.equal(first.pending_photo_path, null);
     assert.equal(first.pending_glb_path, null);
     assert.equal(first.pending_status, null);
@@ -192,6 +194,7 @@ test('publishPendingDish mueve los archivos, guarda el anterior en old/ y limpia
     await publishPendingDish(db, id);
     assert.equal(db.prepare('SELECT status FROM dishes WHERE id = ?').get(id).status, 'published');
     assert.ok(fs.existsSync(path.join(dir, 'old', 'model.glb')));
+    assert.ok(fs.existsSync(path.join(dir, 'old', 'card.webp')));
   } finally {
     db.close();
   }
@@ -204,6 +207,30 @@ async function publishedDish(db, slug, name) {
   await publishPendingDish(db, id);
   return id;
 }
+
+test('menú: sirve la imagen WebP versionada y el backfill genera las faltantes', async () => {
+  await withServer(async ({ base, db }) => {
+    const id = await publishedDish(db, 'demo', 'Milanesa');
+    const dir = path.join(DATA_DIR, 'dishes', String(id));
+    const menu = await (await fetch(`${base}/api/restaurants/demo/dishes`)).json();
+    assert.match(menu[0].photo_url, /^\/media\/dishes\/\d+\/card\.webp\?v=/);
+
+    const response = await fetch(new URL(menu[0].photo_url, base));
+    assert.equal(response.status, 200);
+    assert.match(response.headers.get('content-type'), /image\/webp/);
+    assert.equal(response.headers.get('cache-control'), 'public, max-age=31536000, immutable');
+    assert.ok(fs.existsSync(path.join(dir, 'photo.jpg')), 'el original permanece disponible');
+
+    fs.unlinkSync(path.join(dir, 'card.webp'));
+    db.prepare('UPDATE dishes SET updated_at = NULL WHERE id = ?').run(id);
+    const result = await optimizePublishedPhotos(db);
+    assert.deepEqual(result, { generated: 1, skipped: 0 });
+    assert.ok(fs.existsSync(path.join(dir, 'card.webp')));
+
+    const skipped = await optimizePublishedPhotos(db);
+    assert.deepEqual(skipped, { generated: 0, skipped: 1 });
+  });
+});
 
 test('restaurante: quita platos publicados y borra pendientes, sin tocar los de otro local', async () => {
   await withServer(async ({ base, db }) => {

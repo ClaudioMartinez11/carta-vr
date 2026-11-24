@@ -57,6 +57,7 @@ function dishCard(d) {
     img.src = d.photo_url;
     img.alt = d.name;
     img.loading = 'lazy';
+    img.decoding = 'async';
     media.append(img);
   }
   if (d.glb_url) {

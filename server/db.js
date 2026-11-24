@@ -73,6 +73,9 @@ function postgresQuery(sql) {
 
 function createPostgresDatabase(pool) {
   return {
+    close() {
+      return pool.end();
+    },
     prepare(sql) {
       const query = postgresQuery(sql);
       return {

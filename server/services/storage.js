@@ -30,6 +30,7 @@ function contentType(filePath) {
     case '.glb': return 'model/gltf-binary';
     case '.usdz': return 'model/vnd.usdz+zip';
     case '.png': return 'image/png';
+    case '.webp': return 'image/webp';
     case '.jpg':
     case '.jpeg': return 'image/jpeg';
     default: return 'application/octet-stream';

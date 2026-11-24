@@ -19,7 +19,7 @@ function toPublicDish(dish) {
   const v = updated_at ? `?v=${encodeURIComponent(updated_at)}` : '';
   return {
     ...rest,
-    photo_url: photo_path ? `/media/dishes/${dish.id}/photo.jpg${v}` : null,
+    photo_url: photo_path ? `/media/dishes/${dish.id}/card.webp${v}` : null,
     glb_url: glb_path ? `/media/dishes/${dish.id}/model.glb${v}` : null,
     usdz_url: usdz_path ? `/media/dishes/${dish.id}/model.usdz${v}` : null,
   };
