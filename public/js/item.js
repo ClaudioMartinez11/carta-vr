@@ -16,6 +16,21 @@ const reviewsList = document.getElementById('reviews-list');
 const AUTHOR_KEY = 'carta:author';
 let selectedRating = 0;
 
+function arUnavailableMessage() {
+  const userAgent = navigator.userAgent;
+  if (/Instagram|FBAN|FBAV|FB_IAB/i.test(userAgent)) {
+    const browser = /iPhone|iPad|iPod/i.test(userAgent) ? 'Safari' : 'Chrome';
+    return `La realidad aumentada no funciona dentro de Instagram/Facebook. Tocá ⋯ y elegí “Abrir en ${browser}”; después volvé a tocar este botón.`;
+  }
+  if (/iPhone|iPad|iPod/i.test(userAgent)) {
+    return 'La realidad aumentada no está disponible en este navegador. Abrí el enlace directamente en Safari y probá de nuevo.';
+  }
+  if (/Android/i.test(userAgent)) {
+    return 'La realidad aumentada no está disponible en este navegador. Abrí el enlace en Chrome y verificá que Servicios de Google Play para RA esté instalado y actualizado.';
+  }
+  return 'Para ver el plato en tu mesa abrí esta página desde tu celular (con conexión segura https).';
+}
+
 async function load() {
   try {
     const res = await fetch(`/api/dishes/${id}`);
@@ -155,17 +170,25 @@ viewer.addEventListener('load', () => {
   arHint.hidden = false;
 });
 
-arButton.addEventListener('click', () => {
-  if (viewer.canActivateAR) viewer.activateAR();
-  else {
-    status.textContent = 'Para ver el plato en tu mesa abrí esta página desde tu celular (con conexión segura https).';
+arButton.addEventListener('click', async () => {
+  if (!viewer.canActivateAR) {
+    status.textContent = arUnavailableMessage();
+    status.hidden = false;
+    return;
+  }
+
+  try {
+    await viewer.activateAR();
+  } catch (error) {
+    console.error('No se pudo iniciar la realidad aumentada', error);
+    status.textContent = arUnavailableMessage();
     status.hidden = false;
   }
 });
 
 viewer.addEventListener('ar-status', (event) => {
   if (event.detail.status === 'failed') {
-    status.textContent = 'No se pudo abrir la cámara. Revisá que diste permiso a la cámara y probá de nuevo.';
+    status.textContent = arUnavailableMessage();
     status.hidden = false;
   }
 });
